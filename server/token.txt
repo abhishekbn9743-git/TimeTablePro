@@ -1,0 +1,1 @@
+{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5ZWMzZGQ3YzYzMzM3ZjZmNjNhMTZmOSIsImVtYWlsIjoiYWRtaW5AdGltZXRhYmxlLmNvbSIsInJvbGUiOiJhZG1pbiIsImlhdCI6MTc3NzA5MjU1MywiZXhwIjoxNzc3Njk3MzUzfQ.cU2S8ub1oVk-sbzVwExvBCTSQFT-ErmDa33KD7yrtEU","user":{"id":"69ec3dd7c63337f6f63a16f9","name":"Admin","email":"admin@timetable.com"}}
