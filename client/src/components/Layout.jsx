@@ -8,11 +8,12 @@ import { useAuth } from '../context/AuthContext';
 
 const navItems = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/faculty', icon: Users, label: 'Faculty' },
   { to: '/subjects', icon: BookOpen, label: 'Subjects' },
+  { to: '/faculty', icon: Users, label: 'Faculties' },
   { to: '/classes', icon: School, label: 'Classes' },
   { to: '/timetable', icon: Calendar, label: 'Timetable' },
-  { to: '/timeslots', icon: Clock, label: 'Time Slots' },
+  { to: '/timeslots', icon: Clock, label: 'TimeSlots' },
+  { to: '/settings', icon: Calendar, label: 'Settings' },
 ];
 
 export default function Layout({ children }) {

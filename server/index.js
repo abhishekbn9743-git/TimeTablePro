@@ -16,6 +16,7 @@ app.use('/api/classes',   require('./routes/classes'));
 app.use('/api/timetable', require('./routes/timetable'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/timeslots', require('./routes/timeSlots'));
+app.use('/api/settings', require('./routes/settings'));
 
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
 
@@ -29,7 +30,11 @@ app.use((err, req, res, next) => {
 });
 
 async function startServer() {
-  const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/timetable_db';
+  if (!process.env.MONGO_URI) throw new Error('MONGO_URI environment variable is required');
+  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET environment variable is required');
+  const mongoUri = process.env.MONGO_URI;
+
+
 
   mongoose.connection.on('disconnected', () => console.warn('MongoDB disconnected'));
   mongoose.connection.on('error', (err) => console.error('MongoDB error:', err.message));
@@ -37,20 +42,9 @@ async function startServer() {
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 5000 });
   console.log('✅ MongoDB connected:', mongoUri.replace(/\/\/.*@/, '//***@'));
 
-  // Auto-seed on first run
-  const User = require('./models/User');
-  const count = await User.countDocuments();
-  if (count === 0) {
-    console.log('🌱 Seeding initial data...');
-    await require('./seed').run();
-  }
+  // No auto-seeding / demo data in production.
+  // Admin should create data via REST APIs, and configure TimeSlots through /api/timeslots.
 
-  // Seed default time slots if none exist
-  const TimeSlot = require('./models/TimeSlot');
-  const tsCount = await TimeSlot.countDocuments();
-  if (tsCount === 0) {
-    await require('./seed').seedTimeSlots();
-  }
 
   const PORT = process.env.PORT || 5000;
   app.listen(PORT, () => console.log(`🚀 Server running on http://localhost:${PORT}`));

@@ -59,6 +59,12 @@ export const dashboardApi = {
   getStats: () => api.get('/dashboard/stats'),
 };
 
+export const settingsApi = {
+  getAll: () => api.get('/settings'),
+  bulkUpsert: (items) => api.put('/settings', items),
+  remove: (key) => api.delete(`/settings/${key}`),
+};
+
 export const timeSlotApi = {
   getAll: () => api.get('/timeslots'),
   bulkUpdate: (slots) => api.put('/timeslots', slots),

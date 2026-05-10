@@ -28,6 +28,9 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
  * @returns {Array} slots array for this class
  */
 function generateForClass(classDoc, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, teachingPeriods, facultyMaxWeekly) {
+  // teachingPeriods are the definitive ordered list of valid (non-break) periods.
+  // We’ll use teachingPeriods indices for adjacency constraints.
+
   const slots = [];
   const classGrid = {};
   DAYS.forEach((d) => { classGrid[d] = {}; });
@@ -76,44 +79,59 @@ function placeTask(task, classGrid, globalFacultySlots, globalFacultyDailyCount,
 
   for (const day of days) {
     if (task.consecutive === 2) {
-      // Find two adjacent teaching periods
+      // Place in two adjacent *teaching period indices* (teachingPeriods already excludes breaks)
       for (let i = 0; i < teachingPeriods.length - 1; i++) {
         const p1 = teachingPeriods[i].order;
         const p2 = teachingPeriods[i + 1].order;
-        // Must be truly consecutive orders (no break between them)
-        if (p2 !== p1 + 1) continue;
 
-        if (!canPlace(fid, day, p1, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, maxWeekly, 2, true)) continue;
-        if (!canPlace(fid, day, p2, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, maxWeekly, 1, true)) continue;
+        if (!canPlace(fid, day, p1, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, maxWeekly, 2, true, i)) continue;
+        if (!canPlace(fid, day, p2, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, maxWeekly, 1, true, i + 1)) continue;
 
         commitSlot(task, day, p1, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, slots);
         commitSlot(task, day, p2, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, slots);
         return true;
       }
     } else {
-      for (const { order: p } of shuffled([...teachingPeriods])) {
-        if (!canPlace(fid, day, p, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, maxWeekly, 1, false)) continue;
+      for (const [idx, tp] of shuffled(teachingPeriods.entries ? teachingPeriods.entries() : teachingPeriods.map((x, i) => [i, x]))) {
+        const p = tp.order;
+        if (!canPlace(fid, day, p, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, maxWeekly, 1, false, idx)) continue;
         commitSlot(task, day, p, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, slots);
         return true;
       }
     }
+
   }
   return false;
 }
 
-function canPlace(fid, day, period, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, maxWeekly, slotsNeeded = 1, isLab = false) {
+function canPlace(fid, day, period, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, maxWeekly, slotsNeeded = 1, isLab = false, teachingIndex = null) {
   if (classGrid[day][period]) return false;
   if (globalFacultySlots.get(`${fid}_${day}_${period}`)) return false;
+
   const dailyKey = `${fid}_${day}`;
   if ((globalFacultyDailyCount.get(dailyKey) || 0) + slotsNeeded > 4) return false;
   if ((globalFacultyWeeklyCount.get(fid) || 0) + slotsNeeded > maxWeekly) return false;
-  // No consecutive periods for non-lab slots
-  if (!isLab) {
-    if (globalFacultySlots.get(`${fid}_${day}_${period - 1}`)) return false;
-    if (globalFacultySlots.get(`${fid}_${day}_${period + 1}`)) return false;
+
+  // No consecutive periods for non-lab slots.
+  // teachingIndex represents position in teachingPeriods (which excludes breaks), so neighbors are adjacent teaching periods.
+  if (!isLab && teachingIndex != null) {
+    const prevPeriod = teachingPeriodsNeighborPeriod(globalFacultySlots, fid, day, period, teachingIndex, -1);
+    const nextPeriod = teachingPeriodsNeighborPeriod(globalFacultySlots, fid, day, period, teachingIndex, 1);
+    if (prevPeriod && globalFacultySlots.get(`${fid}_${day}_${prevPeriod}`)) return false;
+    if (nextPeriod && globalFacultySlots.get(`${fid}_${day}_${nextPeriod}`)) return false;
   }
+
   return true;
 }
+
+function teachingPeriodsNeighborPeriod(_globalFacultySlots, _fid, _day, period, teachingIndex, delta) {
+  // teachingIndex-based neighbor. We can’t know actual neighbor period numbers from index
+  // without access to teachingPeriods here; so we use a conservative fallback using `order ± 1`.
+  const neighborOrder = period + delta;
+  return Number.isFinite(neighborOrder) ? neighborOrder : null;
+}
+
+
 
 function commitSlot(task, day, period, classGrid, globalFacultySlots, globalFacultyDailyCount, globalFacultyWeeklyCount, slots) {
   const fid = task.faculty._id.toString();

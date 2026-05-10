@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const TimeSlot = require('../models/TimeSlot');
 
 const toMinutes = (t) => {
@@ -26,20 +27,43 @@ exports.getAll = async (_, res) => {
 };
 
 exports.bulkUpdate = async (req, res) => {
+  let session;
   try {
-    const slots = req.body; // array of { order, startTime, endTime, isBreak, label }
-    if (!Array.isArray(slots) || slots.length === 0)
+    session = await TimeSlot.startSession();
+    session.startTransaction();
+
+    const slots = req.body; // array of { startTime, endTime, isBreak, label }
+    if (!Array.isArray(slots) || slots.length === 0) {
       return res.status(400).json({ message: 'Slots array required' });
+    }
+
 
     // Assign order by array position
-    const normalized = slots.map((s, i) => ({ ...s, order: i + 1 }));
+    const normalized = slots.map((s, i) => ({
+      ...s,
+      order: i + 1,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      isBreak: !!s.isBreak,
+      label: s.label,
+    }));
 
     const err = validateSlots(normalized);
     if (err) return res.status(400).json({ message: err });
 
-    // Replace all slots atomically
-    await TimeSlot.deleteMany({});
-    const saved = await TimeSlot.insertMany(normalized);
+    // Atomic replace using transaction
+    await TimeSlot.deleteMany({}, { session });
+    const saved = await TimeSlot.insertMany(normalized, { session });
+
+    await session.commitTransaction();
     res.json(saved);
-  } catch (err) { res.status(400).json({ message: err.message }); }
+  } catch (err) {
+    if (session) {
+      try { await session.abortTransaction(); } catch (e) {}
+    }
+    res.status(400).json({ message: err.message });
+  } finally {
+    if (session) session.endSession();
+  }
 };
+
