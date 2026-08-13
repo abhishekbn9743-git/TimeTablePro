@@ -1,7 +1,7 @@
 const Class = require('../models/Class');
 const Timetable = require('../models/Timetable');
 const TimeSlot = require('../models/TimeSlot');
-const { generateTimetables } = require('../services/scheduler');
+const { generateTimetables, validateNoInternalGaps } = require('../services/scheduler');
 
 const deepPopulate = (q) =>
   q
@@ -20,6 +20,27 @@ exports.generate = async (req, res) => {
     if (!allTimeSlots.length) return res.status(400).json({ message: 'No time slots configured' });
 
     const results = generateTimetables(classes, allTimeSlots);
+    const invalidResult = results.find(({ slots }) => !validateNoInternalGaps(slots, allTimeSlots.filter((ts) => !ts.isBreak)));
+    if (invalidResult) {
+      return res.status(400).json({ message: 'Generated timetable violates continuous class or workload constraints.' });
+    }
+
+    const failed = results.find(({ slots, classId }) => {
+      const classDoc = classes.find((c) => c._id.toString() === classId.toString());
+      if (!classDoc) return true;
+      for (const assignment of classDoc.subjectAssignments) {
+        const subjectId = assignment.subject?._id?.toString();
+        if (!subjectId) continue;
+        const expected = Number(assignment.subject.hoursPerWeek) || 0;
+        const actual = (slots || []).filter((slot) => slot.subject?.toString() === subjectId).length;
+        if (actual < expected) return true;
+      }
+      return false;
+    });
+
+    if (failed) {
+      return res.status(400).json({ message: 'Generated timetable is incomplete. Every subject must be fully scheduled before returning.' });
+    }
 
     // Upsert timetables
     const saved = await Promise.all(

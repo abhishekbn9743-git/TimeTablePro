@@ -27,16 +27,11 @@ exports.getAll = async (_, res) => {
 };
 
 exports.bulkUpdate = async (req, res) => {
-  let session;
   try {
-    session = await TimeSlot.startSession();
-    session.startTransaction();
-
     const slots = req.body; // array of { startTime, endTime, isBreak, label }
     if (!Array.isArray(slots) || slots.length === 0) {
       return res.status(400).json({ message: 'Slots array required' });
     }
-
 
     // Assign order by array position
     const normalized = slots.map((s, i) => ({
@@ -51,19 +46,14 @@ exports.bulkUpdate = async (req, res) => {
     const err = validateSlots(normalized);
     if (err) return res.status(400).json({ message: err });
 
-    // Atomic replace using transaction
-    await TimeSlot.deleteMany({}, { session });
-    const saved = await TimeSlot.insertMany(normalized, { session });
+    // Local standalone MongoDB instances do not support transactions.
+    // Replace the collection contents in a simple sequence instead.
+    await TimeSlot.deleteMany({});
+    const saved = await TimeSlot.insertMany(normalized);
 
-    await session.commitTransaction();
     res.json(saved);
   } catch (err) {
-    if (session) {
-      try { await session.abortTransaction(); } catch (e) {}
-    }
     res.status(400).json({ message: err.message });
-  } finally {
-    if (session) session.endSession();
   }
 };
 
